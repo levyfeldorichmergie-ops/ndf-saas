@@ -1,0 +1,88 @@
+// Schéma de la base de données du SaaS de notes de frais (phase 1).
+// Les montants sont stockés en centimes (entiers) pour éviter les erreurs d'arrondi.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Company {
+  id          String          @id @default(cuid())
+  name        String
+  siren       String
+  journalCode String          @default("NDF")
+  users       User[]
+  reports     ExpenseReport[]
+  createdAt   DateTime        @default(now())
+}
+
+// role : SALARIE | PATRON | COMPTABLE | ADMIN
+model User {
+  id           String          @id @default(cuid())
+  email        String          @unique
+  name         String
+  passwordHash String
+  role         String
+  auxAccount   String? // compte auxiliaire du salarié (ex. MARTINP), utilisé dans le FEC
+  companyId    String
+  company      Company         @relation(fields: [companyId], references: [id])
+  reports      ExpenseReport[] @relation("employee")
+  logs         AuditLog[]
+  createdAt    DateTime        @default(now())
+}
+
+// status : BROUILLON | SOUMISE | REFUSEE | VALIDEE | CONTROLEE | EXPORTEE
+model ExpenseReport {
+  id            String     @id @default(cuid())
+  number        Int // numéro lisible par société (NDF-0001)
+  title         String
+  status        String     @default("BROUILLON")
+  refusalReason String?
+  employeeId    String
+  employee      User       @relation("employee", fields: [employeeId], references: [id])
+  companyId     String
+  company       Company    @relation(fields: [companyId], references: [id])
+  submittedAt   DateTime?
+  validatedAt   DateTime?
+  controlledAt  DateTime?
+  // Suivi du remboursement (le patron coche « versé »)
+  paidAt        DateTime?
+  paidMethod    String?
+  expenses      Expense[]
+  logs          AuditLog[]
+  createdAt     DateTime   @default(now())
+
+  @@unique([companyId, number])
+}
+
+// category : REPAS_AFFAIRES | REPAS_MISSION | HOTEL | TRANSPORT | CARBURANT_VP | CARBURANT_VU | PEAGE_PARKING | FOURNITURES | AUTRE
+model Expense {
+  id          String        @id @default(cuid())
+  reportId    String
+  report      ExpenseReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  date        DateTime
+  supplier    String
+  category    String
+  amountTTC   Int // centimes
+  vatAmount   Int           @default(0) // centimes
+  vatRate     Int? // en dixièmes de % : 200 = 20 %, 55 = 5,5 %
+  receiptPath String? // fichier du justificatif dans /uploads
+  note        String?
+  createdAt   DateTime      @default(now())
+}
+
+// Historique : qui a fait quoi et quand
+model AuditLog {
+  id        String        @id @default(cuid())
+  reportId  String
+  report    ExpenseReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User          @relation(fields: [userId], references: [id])
+  action    String
+  detail    String?
+  createdAt DateTime      @default(now())
+}

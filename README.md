@@ -1,36 +1,65 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# NDF Express – SaaS de notes de frais
 
-## Getting Started
+Le salarié dépose ses notes de frais, le patron les valide, le comptable contrôle les écritures puis exporte un fichier FEC. Le patron coche « versé » quand il a remboursé le salarié.
 
-First, run the development server:
+Cahier des charges complet : voir le document du projet sur Claude.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## Où en est le projet
+
+| Phase | Contenu | État |
+| --- | --- | --- |
+| 1 | Connexion, rôles, dépôt des NDF, validation patron, accès comptable, « versé », historique | Fait |
+| 2 | Lecture des justificatifs par IA et génération des écritures comptables | À faire |
+| 3 | Export FEC | À faire |
+| 4 | Application mobile | À faire |
+
+## Lancer le projet sur ton Mac (première fois)
+
+1. **Installe Node.js** (version LTS) depuis [nodejs.org](https://nodejs.org/fr). Vérifie dans le Terminal : `node -v` doit afficher v22 ou plus.
+2. **Récupère le code** (dans le Terminal) :
+   ```bash
+   git clone https://github.com/levyfeldorichmergie-ops/ndf-saas.git
+   cd ndf-saas
+   ```
+3. **Installe les dépendances** : `npm install`
+4. **Crée ton fichier de configuration** : `cp .env.example .env`, puis ouvre `.env` et remplace `SESSION_PASSWORD` par une longue phrase secrète (32 caractères minimum).
+5. **Crée la base de données et les comptes de démo** :
+   ```bash
+   npx prisma migrate dev
+   npx prisma db seed
+   ```
+6. **Démarre le site** : `npm run dev`, puis ouvre [http://localhost:3000](http://localhost:3000).
+
+Comptes de démo (mot de passe `demo1234`) : `salarie@demo.fr`, `patron@demo.fr`, `comptable@demo.fr`.
+
+## Commandes utiles
+
+| Commande | À quoi ça sert |
+| --- | --- |
+| `npm run dev` | Lance le site en mode développement (se recharge à chaque modification) |
+| `npx prisma studio` | Ouvre une interface pour voir et modifier la base de données |
+| `npx prisma migrate dev --name mon_changement` | Applique une modification de `prisma/schema.prisma` à la base |
+| `npm run build` | Vérifie que tout compile, comme en production |
+| `npm run lint` | Vérifie la qualité du code |
+
+## Organisation du code
+
+```
+prisma/schema.prisma        Tables : sociétés, utilisateurs, notes, dépenses, historique
+prisma/seed.ts              Données de démo
+src/lib/auth.ts             Qui est connecté, qui a le droit de voir quoi (règle centrale)
+src/lib/constants.ts        Rôles, statuts, catégories, taux de TVA
+src/app/actions.ts          Toutes les actions : déposer, soumettre, valider, refuser, verser, contrôler
+src/app/notes/              Espace salarié et page détail d'une note
+src/app/validation/         Espace patron : à valider, à verser, versées
+src/app/comptabilite/       Espace comptable (uniquement les notes validées)
+src/app/justificatifs/      Affichage sécurisé des justificatifs
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Règles métier déjà en place
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Une note passe par : brouillon → soumise → validée (ou refusée avec motif, puis corrigée et resoumise) → écritures contrôlées → exportée.
+- Le comptable ne voit aucune note tant que le patron ne l'a pas validée (y compris les justificatifs).
+- Le bouton « versé » n'existe que sur une note validée ; on enregistre la date et le mode de paiement.
+- Chaque action est enregistrée dans l'historique de la note (qui, quoi, quand).
+- Les montants sont stockés en centimes pour éviter les erreurs d'arrondi.
